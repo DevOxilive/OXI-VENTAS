@@ -12,6 +12,7 @@ import QuantityStepper from "@/Components/Forms/QuantityStepper.vue";
 import PresentationSwitch from "@/Components/Inventory/PresentationSwitch.vue";
 import GlobalCard from "@/Components/Cards/GlobalCard.vue";
 import { confirmModalAction, getModalRequestOptions } from "@/Components/Modales/useModalConfig";
+import { ToastAlert } from "@/Components/Modales/UniversalActionModal";
 import { useGlobalTablePagination } from "@/Composables/useGlobalTablePagination";
 import { usePurchaseReport } from "@/Composables/Inventory/usePurchaseReport";
 import { usePermissions } from "@/Composables/usePermissions";
@@ -98,7 +99,10 @@ const tableRows = computed(() => report.tableRows.value);
 const pagination = computed(() => report.paginator.value);
 const selectedProducts = computed(() => report.selectedProducts.value);
 const purchaseLists = computed(() => props.reportsDB?.data ?? []);
+const sharedDraft = computed(() => purchaseLists.value[0] ?? null);
+const mustOpenSharedDraft = computed(() => Boolean(sharedDraft.value) && !report.isEditing.value);
 let unsubscribeTrashRealtime = null
+let unsubscribePurchaseWorkflow = null
 
 function itemUnitLabel(item) {
     if (item.presentation === "box") return "cajas";
@@ -118,13 +122,50 @@ onMounted(() => {
             }
         },
     )
+
+    unsubscribePurchaseWorkflow = subscribeRealtime(
+        REALTIME_CHANNELS.systems,
+        REALTIME_EVENTS.purchaseWorkflowChanged,
+        async (event) => {
+            if (!String(event?.action || '').startsWith('purchase_list_')) return
+
+            await refreshRealtimeProps(page, ['reportsDB'])
+
+            if (Number(event?.purchaseOrderId || event?.purchase_order_id) === Number(report.editingOrder.value?.id)) {
+                ToastAlert({
+                    title: 'El borrador compartido cambió. Tus datos siguen abiertos; vuelve a abrirlo para revisar la versión nueva.',
+                    icon: 'info',
+                })
+            }
+        },
+    )
 })
 
 onBeforeUnmount(() => {
     unsubscribeTrashRealtime?.()
+    unsubscribePurchaseWorkflow?.()
 })
 
-function handleTableAction({ action, row }) {
+async function ensureSharedDraftIsOpen() {
+    if (!mustOpenSharedDraft.value) return true
+
+    const result = await confirmModalAction({
+        mode: "update",
+        entityName: "borrador compartido",
+        title: "Abre el borrador compartido",
+        message: "Esta sucursal ya tiene una lista en curso. Ábrela primero para revisar y conservar los cambios hechos por el equipo.",
+        confirmText: "Abrir borrador",
+        cancelText: "Cancelar",
+    })
+
+    if (result.isConfirmed) report.editDraft(sharedDraft.value)
+
+    return false
+}
+
+async function handleTableAction({ action, row }) {
+    if (!await ensureSharedDraftIsOpen()) return
+
     if (action === "add") {
         report.addProduct(row);
         return;
@@ -135,8 +176,9 @@ function handleTableAction({ action, row }) {
     }
 }
 
-function handleTableRowClick(row) {
+async function handleTableRowClick(row) {
     if (!canSavePurchaseReport.value) return;
+    if (!await ensureSharedDraftIsOpen()) return
 
     if (row.in_purchase_list) {
         report.removeItem(row.id);
@@ -196,6 +238,10 @@ async function openDraft(draft) {
 
 async function generateOrder() {
     if (!canGeneratePurchaseOrder.value) return;
+    if (!report.isEditing.value) {
+        await ensureSharedDraftIsOpen()
+        return
+    }
 
     const result = await confirmModalAction({
         mode: "create",
@@ -207,6 +253,13 @@ async function generateOrder() {
     });
 
     if (result.isConfirmed) report.generateOrder();
+}
+
+async function saveDraft() {
+    if (!canSavePurchaseReport.value) return
+    if (!await ensureSharedDraftIsOpen()) return
+
+    report.saveDraft()
 }
 
 async function deleteDraft(draft) {
@@ -299,8 +352,8 @@ function selectBranch(branchId) {
                 />
             </div>
 
-            <div v-else class="block min-w-0 overflow-visible lg:grid lg:min-h-0 lg:flex-1 lg:gap-3 lg:overflow-hidden lg:grid-cols-[minmax(0,1fr)_20rem]">
-                <div class="flex min-w-0 flex-col overflow-visible lg:min-h-0 lg:overflow-hidden">
+            <div v-else class="block min-w-0 overflow-visible xl:grid xl:items-start xl:gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
+                <div class="flex min-w-0 flex-col overflow-visible">
                     <GlobalToolbar
                         class="mb-3 shrink-0"
                         v-bind="toolbarConfig"
@@ -310,7 +363,6 @@ function selectBranch(branchId) {
                     />
 
                 <PurchaseReportDrafts
-                    v-if="purchaseLists.length"
                     class="mb-3 shrink-0"
                     :reports="purchaseLists"
                     :pagination="reportsDB"
@@ -321,7 +373,7 @@ function selectBranch(branchId) {
 
                     <article
                         v-if="canWorkOnPurchaseList"
-                        class="flex min-w-0 flex-none flex-col rounded-2xl border border-secondary bg-background p-3 shadow-sm lg:min-h-0 lg:flex-1"
+                        class="min-w-0 rounded-2xl border border-secondary bg-background p-3 shadow-sm"
                     >
                         <div>
                             <GlobalTable
@@ -340,7 +392,7 @@ function selectBranch(branchId) {
 
                 <article
                         v-if="canWorkOnPurchaseList"
-                        class="mt-3 flex min-w-0 flex-none flex-col rounded-2xl border border-secondary bg-background p-3 shadow-sm lg:mt-0 lg:min-h-0 lg:flex-1"
+                        class="mt-3 flex min-w-0 flex-col rounded-2xl border border-secondary bg-background p-3 shadow-sm xl:sticky xl:top-3 xl:mt-0"
                     >
                         <div class="flex items-center justify-between gap-3 border-b border-secondary pb-3">
                             <h2 class="text-sm font-black text-text">
@@ -354,7 +406,7 @@ function selectBranch(branchId) {
 
                         <div
                             v-if="selectedProducts.length"
-                            class="mt-3 space-y-2 overflow-visible pr-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+                            class="mt-3 space-y-2 pr-1 xl:max-h-[calc(100dvh-18rem)] xl:overflow-y-auto"
                         >
                             <article
                                 v-for="item in selectedProducts"
@@ -419,21 +471,21 @@ function selectBranch(branchId) {
                         </p>
 
                         <div class="mt-3 border-t border-secondary pt-3">
-                            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                            <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
                                 <AppButton
                                     v-if="canSavePurchaseReport"
                                     block
-                                    :disabled="report.selectedCount.value === 0"
+                                    :disabled="report.selectedCount.value === 0 && !mustOpenSharedDraft"
                                     variant="secondary"
-                                    @click="report.saveDraft"
+                                    @click="saveDraft"
                                 >
-                                    {{ report.isEditing.value ? "Guardar borrador" : "Guardar borrador" }}
+                                    {{ mustOpenSharedDraft ? "Abrir borrador" : "Guardar borrador" }}
                                 </AppButton>
 
                                 <AppButton
                                     v-if="canGeneratePurchaseOrder"
                                     block
-                                    :disabled="report.selectedCount.value === 0"
+                                    :disabled="report.selectedCount.value === 0 || !report.isEditing.value"
                                     @click="generateOrder"
                                 >
                                     Enviar a Compras

@@ -31,28 +31,54 @@ return new class extends Migration
             return;
         }
 
-        $hasLegacyListingIndex = Schema::hasIndex('purchase_orders', 'purchase_orders_generation_listing_index');
-        $hasReplacementListingIndex = Schema::hasIndex('purchase_orders', 'purchase_orders_generation_listing_without_assignee_index');
-
-        Schema::table('purchase_orders', function (Blueprint $table) use ($hasLegacyListingIndex, $hasReplacementListingIndex): void {
-            if ($hasLegacyListingIndex) {
+        if ($this->indexExists('purchase_orders', 'purchase_orders_generation_listing_index')) {
+            Schema::table('purchase_orders', function (Blueprint $table): void {
                 $table->dropIndex('purchase_orders_generation_listing_index');
-            }
+            });
+        }
 
-            $table->dropConstrainedForeignId('assigned_to_user_id');
+        $foreignKey = $this->foreignKeyFor('purchase_orders', 'assigned_to_user_id');
 
-            if (! $hasReplacementListingIndex) {
+        if ($foreignKey) {
+            DB::statement("ALTER TABLE `purchase_orders` DROP FOREIGN KEY `{$foreignKey}`");
+        }
+
+        Schema::table('purchase_orders', function (Blueprint $table): void {
+            $table->dropColumn('assigned_to_user_id');
+        });
+
+        if (! $this->indexExists('purchase_orders', 'purchase_orders_generation_listing_without_assignee_index')) {
+            Schema::table('purchase_orders', function (Blueprint $table): void {
                 $table->index(
                     ['branch_id', 'status', 'general_purchase_order_id'],
                     'purchase_orders_generation_listing_without_assignee_index',
                 );
-            }
-        });
+            });
+        }
     }
 
     public function down(): void
     {
         // The old reports and the individual-assignment workflow were deliberately retired.
         // Their historical data cannot be reconstructed during a rollback.
+    }
+
+    private function indexExists(string $table, string $index): bool
+    {
+        return DB::table('information_schema.statistics')
+            ->where('table_schema', DB::getDatabaseName())
+            ->where('table_name', $table)
+            ->where('index_name', $index)
+            ->exists();
+    }
+
+    private function foreignKeyFor(string $table, string $column): ?string
+    {
+        return DB::table('information_schema.key_column_usage')
+            ->where('table_schema', DB::getDatabaseName())
+            ->where('table_name', $table)
+            ->where('column_name', $column)
+            ->whereNotNull('referenced_table_name')
+            ->value('constraint_name');
     }
 };

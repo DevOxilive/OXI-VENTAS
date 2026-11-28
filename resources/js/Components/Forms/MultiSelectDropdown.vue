@@ -36,7 +36,7 @@ const props = defineProps({
     },
     clearLabel: {
         type: String,
-        default: 'Eliminar selección',
+        default: 'Limpiar filtro',
     },
 })
 
@@ -44,6 +44,7 @@ const emit = defineEmits(['update:modelValue'])
 
 const root = ref(null)
 const searchInput = ref(null)
+const dropdownPanel = ref(null)
 const open = ref(false)
 const search = ref('')
 const highlightedSuggestionIndex = ref(0)
@@ -140,15 +141,18 @@ function isSelected(option) {
 }
 
 function toggleOption(option) {
+    const scrollTop = dropdownPanel.value?.scrollTop ?? 0
     const value = String(getOptionValue(option))
     const next = selectedValues.value.includes(value)
         ? selectedValues.value.filter((item) => item !== value)
         : [...selectedValues.value, value]
 
     emit('update:modelValue', next)
-    search.value = ''
     highlightedSuggestionIndex.value = 0
-    focusSearch()
+
+    nextTick(() => {
+        if (dropdownPanel.value) dropdownPanel.value.scrollTop = scrollTop
+    })
 }
 
 function clearSelection() {
@@ -156,12 +160,6 @@ function clearSelection() {
     search.value = ''
     highlightedSuggestionIndex.value = 0
     focusSearch()
-}
-
-const allSelected = computed(() => props.options.length > 0 && props.options.every(isSelected))
-
-function toggleAll() {
-    emit('update:modelValue', allSelected.value ? [] : props.options.map(option => String(getOptionValue(option))))
 }
 
 function toggleDropdown() {
@@ -256,6 +254,7 @@ onBeforeUnmount(() => {
 
         <div
             v-if="open"
+            ref="dropdownPanel"
             class="z-40 mt-2 max-h-72 w-full min-w-full overflow-y-auto rounded-xl border border-secondary bg-background p-2 shadow-xl sm:w-[28rem]"
             :class="floating ? 'absolute' : 'relative'"
         >
@@ -270,11 +269,6 @@ onBeforeUnmount(() => {
                     @keydown="handleSearchKeydown"
                 />
             </div>
-
-            <label class="mb-2 flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-text">
-                <input type="checkbox" :checked="allSelected" :indeterminate="selectedValues.length > 0 && !allSelected" class="rounded border-secondary text-primary focus:ring-primary" @change="toggleAll" />
-                Seleccionar todos
-            </label>
 
             <button
                 type="button"

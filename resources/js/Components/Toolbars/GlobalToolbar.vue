@@ -88,6 +88,10 @@ defineProps({
         type: Boolean,
         default: false,
     },
+    recordsPerPageClass: {
+        type: String,
+        default: '',
+    },
 
     totalRecords: {
         type: Number,
@@ -123,6 +127,7 @@ defineEmits([
             :search="search" :search-placeholder="searchPlaceholder" :show-search="showSearch" :filters="filters"
             :actions="actions" :tabs="tabs" :active-tab="activeTab" :records-per-page="recordsPerPage"
             :compact-filters="compactFilters"
+            :records-per-page-class="recordsPerPageClass"
             :select-search-on-enter="selectSearchOnEnter"
             :records-per-page-options="RECORDS_PER_PAGE_OPTIONS" :show-records-per-page="showRecordsPerPage"
             :total-records="totalRecords" :filtered-records="filteredRecords" :show-counter="showCounter"

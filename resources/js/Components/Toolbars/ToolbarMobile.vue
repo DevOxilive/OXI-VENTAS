@@ -293,7 +293,7 @@ function updateMultiFilter(filter, value) {
                         :option-value="filter.optionValue || 'value'"
                         :floating="false"
                         :prioritize-selected="filter.prioritizeSelected ?? false"
-                        :clear-label="filter.clearLabel || 'Eliminar selección'"
+                        :clear-label="filter.clearLabel || 'Limpiar filtro'"
                         @update:model-value="updateMultiFilter(filter, $event)"
                     />
 

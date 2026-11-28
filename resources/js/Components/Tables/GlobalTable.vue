@@ -52,6 +52,18 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  tableScrollable: {
+    type: Boolean,
+    default: true,
+  },
+  actionsWidth: {
+    type: String,
+    default: 'auto',
+  },
+  mobileRowClickable: {
+    type: Boolean,
+    default: true,
+  },
 })
 
 const emit = defineEmits([
@@ -198,6 +210,8 @@ onBeforeUnmount(() => {
       :selectable="selectable"
       :selected-items="selectedItems"
       :max-height-class="tableMaxHeightClass"
+      :scrollable="tableScrollable"
+      :actions-width="actionsWidth"
       @action="$emit('action', $event)"
       @row-click="$emit('row-click', $event)"
       @selection-change="$emit('selection-change', $event)"
@@ -219,6 +233,7 @@ onBeforeUnmount(() => {
         :selectable="selectable"
         :selected-items="selectedItems"
         :mobile-card-header-field="mobileCardHeaderField"
+        :row-clickable="mobileRowClickable"
         @action="$emit('action', $event)"
         @row-click="$emit('row-click', $event)"
         @selection-change="$emit('selection-change', $event)"

@@ -19,6 +19,8 @@ const props = defineProps({
   selectable: Boolean,
   selectedItems: Object,
   maxHeightClass: { type: String, default: '' },
+  scrollable: { type: Boolean, default: true },
+  actionsWidth: { type: String, default: 'auto' },
 })
 
 const emit = defineEmits([
@@ -58,6 +60,30 @@ const tableRows = computed(() =>
       : [],
   }))
 )
+
+// Las tablas con muchas acciones (como Inventario) reservan espacio suficiente
+// para mostrarlas completas y las acomodan por renglones, en lugar de ocultarlas.
+const resolvedActionsWidth = computed(() => {
+  if (props.actionsWidth && props.actionsWidth !== 'auto') return props.actionsWidth
+
+  const maximumActions = Math.max(0, ...tableRows.value.map((row) => row.visibleActions.length))
+
+  if (maximumActions <= 1) return '76px'
+  if (maximumActions <= 2) return '120px'
+  if (maximumActions <= 4) return '208px'
+  return 'clamp(208px, 28vw, 360px)'
+})
+
+const actionLayoutClasses = computed(() => {
+  const maximumActions = Math.max(0, ...tableRows.value.map((row) => row.visibleActions.length))
+
+  // Con cinco o más acciones, una pantalla amplia conserva una sola fila.
+  // En ancho reducido pasa a cuatro botones por fila: siete acciones caben
+  // completas en dos renglones sin formar una columna vertical interminable.
+  return maximumActions > 4
+    ? 'grid grid-cols-4 justify-items-center xl:flex xl:flex-nowrap xl:justify-center'
+    : 'flex flex-nowrap justify-center'
+})
 
 const allSelected = computed({
   get: () => props.items.length > 0 && props.items.every(item => props.selectedItems?.[item[props.rowKey]]),
@@ -143,7 +169,7 @@ function columnStyle(column) {
 
   if (!width) {
     return {
-      minWidth: '140px',
+      minWidth: '110px',
     }
   }
 
@@ -159,10 +185,21 @@ function columnStyle(column) {
     minWidth: width,
   }
 }
+
+/**
+ * Todas las tablas aprovechan hasta dos renglones por defecto. Un campo solo
+ * conserva el corte de una línea cuando su configuración lo pide de forma
+ * explícita (por ejemplo, un folio o una clave que deba permanecer compacta).
+ */
+function cellTextClasses(column) {
+  if (column.formatOptions?.truncate) return 'truncate'
+
+  return 'line-clamp-2 whitespace-normal break-words leading-5'
+}
 </script>
 
 <template>
-  <TableFrame class="hidden lg:block" :max-height-class="maxHeightClass">
+  <TableFrame class="hidden lg:block" :max-height-class="maxHeightClass" :scrollable="scrollable">
         <thead class="border-b border-secondary bg-secondary text-text">
           <tr>
             <th v-if="selectable" class="sticky top-0 z-20 w-10 min-w-10 bg-secondary px-4 py-3">
@@ -187,7 +224,7 @@ function columnStyle(column) {
               <span class="block truncate" :title="column.label">{{ column.label }}</span>
             </th>
 
-            <th v-if="canViewActions" class="sticky top-0 z-20 w-32 min-w-32 whitespace-nowrap bg-secondary px-4 py-3 text-center font-semibold">
+            <th v-if="canViewActions" class="sticky top-0 z-20 whitespace-nowrap bg-secondary px-3 py-3 text-center font-semibold" :style="{ width: resolvedActionsWidth, minWidth: resolvedActionsWidth }">
               Acciones
             </th>
           </tr>
@@ -258,7 +295,10 @@ function columnStyle(column) {
 
               <template v-else>
                 <div v-if="cell.column.formatOptions?.multiline || cell.column.subKey" class="space-y-0.5">
-                  <div class="truncate font-medium text-text">
+                  <div
+                    class="font-medium text-text"
+                    :class="cellTextClasses(cell.column)"
+                  >
                     {{ cell.value }}
                   </div>
 
@@ -273,15 +313,20 @@ function columnStyle(column) {
                   </div>
                 </div>
 
-                <span v-else class="block truncate" :title="String(cell.content.content ?? '')" :class="cell.column.textClass || 'text-text opacity-80'">
+                <span
+                  v-else
+                  class="block"
+                  :title="String(cell.content.content ?? '')"
+                  :class="[cellTextClasses(cell.column), cell.column.textClass || 'text-text opacity-80']"
+                >
                   {{ cell.content.content }}
                 </span>
               </template>
               </slot>
             </td>
 
-            <td v-if="canViewActions" class="w-32 min-w-32 px-4 py-3">
-              <div class="flex items-center justify-center gap-2">
+            <td v-if="canViewActions" class="px-3 py-3" :style="{ width: resolvedActionsWidth, minWidth: resolvedActionsWidth }">
+              <div class="items-center gap-2" :class="actionLayoutClasses">
                 <template v-for="action in tableRow.visibleActions" :key="action.id">
                   <ActionIconButton :icon="action.icon"
                     :title="action.label" :variant="action.variant || 'blue'" @click.stop="handleAction(action, tableRow.row)" />

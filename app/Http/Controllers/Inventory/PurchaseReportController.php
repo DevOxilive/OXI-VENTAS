@@ -201,18 +201,22 @@ class PurchaseReportController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if (! $report) {
-                $report = PurchaseOrder::create([
-                    'branch_id' => $branch->id,
-                    'user_id' => $request->user()?->id,
-                    'source' => PurchaseOrder::SOURCE_CENTRAL,
-                    'folio' => $generateOrder ? $this->makeGeneratedFolio() : null,
-                    'status' => $generateOrder
-                        ? PurchaseOrder::STATUS_GENERATED
-                        : PurchaseOrder::STATUS_DRAFT,
-                    'generated_at' => $generateOrder ? now() : null,
+            if ($report) {
+                throw ValidationException::withMessages([
+                    'items' => 'Ya existe un borrador compartido para esta sucursal. Ábrelo antes de guardar cambios o enviarlo a Compras.',
                 ]);
             }
+
+            $report = PurchaseOrder::create([
+                'branch_id' => $branch->id,
+                'user_id' => $request->user()?->id,
+                'source' => PurchaseOrder::SOURCE_CENTRAL,
+                'folio' => $generateOrder ? $this->makeGeneratedFolio() : null,
+                'status' => $generateOrder
+                    ? PurchaseOrder::STATUS_GENERATED
+                    : PurchaseOrder::STATUS_DRAFT,
+                'generated_at' => $generateOrder ? now() : null,
+            ]);
 
             $this->syncItems($report, $branch, $validated['items']);
             $this->refreshTotals($report);
@@ -227,6 +231,8 @@ class PurchaseReportController extends Controller
 
             return $report;
         });
+
+        PurchaseWorkflowChanged::dispatch('purchase_list_draft_saved', $report->id);
 
         return redirect()->route('ventas.purchase-reports.index', [
             'branch' => $branch->id,
@@ -255,6 +261,8 @@ class PurchaseReportController extends Controller
             $this->syncItems($lockedOrder, $branch, $validated['items']);
             $this->refreshTotals($lockedOrder);
         }, 3);
+
+        PurchaseWorkflowChanged::dispatch('purchase_list_draft_updated', $purchaseReport->id);
 
         return redirect()->back()->with('success', 'Borrador compartido actualizado correctamente.');
     }
@@ -310,6 +318,8 @@ class PurchaseReportController extends Controller
 
             return $generatedOrder;
         }, 3);
+
+        PurchaseWorkflowChanged::dispatch('purchase_list_sent', $generatedOrder->id);
 
         return redirect()->route('ventas.purchase-reports.index', [
             'branch' => $branch->id,
@@ -496,6 +506,8 @@ class PurchaseReportController extends Controller
             $lockedOrder->delete();
         });
 
+        PurchaseWorkflowChanged::dispatch('purchase_list_draft_deleted', $purchaseReport->id);
+
         return redirect()->back()->with('success', 'Borrador eliminado correctamente.');
     }
 
@@ -514,8 +526,15 @@ class PurchaseReportController extends Controller
             'per_page' => $perPage,
         ];
 
-        $products = $this->productsQuery($branch, $filters)
-            ->orderBy('stock')
+        $productsQuery = $this->productsQuery($branch, $filters);
+
+        // La búsqueda conserva su relevancia por código/nombre. Sin búsqueda,
+        // la lista inicia por la necesidad real de compra y nunca oculta el resto.
+        if ($filters['search'] === '') {
+            $this->orderPurchaseListProducts($productsQuery);
+        }
+
+        $products = $productsQuery
             ->paginate($filters['per_page'])
             ->withQueryString()
             ->through(fn ($item) => [
@@ -698,7 +717,28 @@ class PurchaseReportController extends Controller
 
     private function productsQuery(Branch $branch, array $filters)
     {
+        $monthlySales = DB::table('sales_daily_summaries')
+            ->select('product_id', DB::raw('SUM(quantity) as monthly_sold'))
+            ->where('branch_id', $branch->id)
+            ->where('sale_date', '>=', now(config('app.timezone'))->subMonthNoOverflow()->toDateString())
+            ->where('sale_date', '<=', now(config('app.timezone'))->toDateString())
+            ->groupBy('product_id');
+
         return BranchProduct::query()
+            ->select('branch_products.*')
+            ->selectRaw('COALESCE(purchase_list_sales.monthly_sold, 0) as monthly_sold')
+            ->selectRaw("CASE
+                WHEN COALESCE(purchase_list_sales.monthly_sold, 0) > 0
+                    AND branch_products.stock < COALESCE(purchase_list_sales.monthly_sold, 0) THEN 0
+                WHEN COALESCE(purchase_list_sales.monthly_sold, 0) > 0
+                    AND branch_products.stock <= branch_products.min_stock THEN 1
+                WHEN COALESCE(purchase_list_sales.monthly_sold, 0) > 0 THEN 2
+                WHEN branch_products.stock <= branch_products.min_stock THEN 3
+                ELSE 4
+            END as purchase_list_priority")
+            ->leftJoinSub($monthlySales, 'purchase_list_sales', function ($join) {
+                $join->on('purchase_list_sales.product_id', '=', 'branch_products.product_id');
+            })
             ->with([
                 'product.category.productDepartment',
                 'product.barcodes',
@@ -740,6 +780,20 @@ class PurchaseReportController extends Controller
             ->when($filters['stock'] === 'OUT', function ($query) {
                 $query->where('stock', '<=', 0);
             });
+    }
+
+    /**
+     * Orden operativo de la lista: primero productos cuya venta mensual ya no
+     * está cubierta por el stock; después los que venden y están bajos; al final
+     * el catálogo restante, incluidos los productos sin movimiento.
+     */
+    private function orderPurchaseListProducts($query): void
+    {
+        $query
+            ->orderBy('purchase_list_priority')
+            ->orderByDesc('monthly_sold')
+            ->orderByRaw('(branch_products.min_stock - branch_products.stock) desc')
+            ->orderBy('branch_products.product_id');
     }
 
     private function categoryOptions(Branch $branch)

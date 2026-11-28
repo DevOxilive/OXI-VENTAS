@@ -1,7 +1,7 @@
 <script setup>
 import ActionIconButton from '@/Components/Forms/ActionIconButton.vue'
 import { usePermissions } from '@/Composables/usePermissions'
-import { formatOperationalDate } from '@/utils/operationalDateTime'
+import { OPERATIONAL_TIME_ZONE } from '@/utils/operationalDateTime'
 
 const props = defineProps({
     reports: {
@@ -20,82 +20,71 @@ const { can } = usePermissions()
 function formatDate(date) {
     if (!date) return 'Sin fecha'
 
-    return formatOperationalDate(date)
+    const source = /^\d{4}-\d{2}-\d{2}$/.test(String(date))
+        ? `${date}T12:00:00Z`
+        : date
+    const parts = new Intl.DateTimeFormat('es-MX', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: OPERATIONAL_TIME_ZONE,
+    }).formatToParts(new Date(source))
+    const part = (type) => parts.find((item) => item.type === type)?.value || ''
+    const weekday = part('weekday')
+
+    return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${part('day')} de ${part('month')}`
 }
 
-function reportTitle(report, index) {
-    return report.draft_label || 'Borrador compartido'
-}
-
-function reportDetails(report) {
-    const itemsCount = Number(report.items_count ?? report.items?.length ?? 0)
-
-    return `${formatDate(report.display_date || report.created_at)} · ${itemsCount} ${itemsCount === 1 ? 'producto' : 'productos'}`
+function reportReviewDate(report) {
+    return formatDate(report?.updated_at || report?.display_date || report?.created_at)
 }
 </script>
 
 <template>
-    <article class="flex flex-col gap-3 rounded-2xl border border-secondary bg-background p-3 shadow-sm xl:flex-row xl:items-center">
-        <div class="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center xl:gap-2">
-            <div class="flex min-w-0 items-center gap-3">
-                <span class="material-symbols-outlined rounded-xl bg-secondary p-2 text-2xl text-primary">
-                    edit_note
-                </span>
-                <div class="min-w-0">
-                    <h2 class="text-base font-black text-text">
-                        Borrador compartido
-                    </h2>
-                </div>
-            </div>
-
-            <span class="w-fit rounded-full border border-secondary bg-secondary px-3 py-1 text-xs font-black text-text">
-                {{ reports.length ? 'Activo' : 'Sin borrador' }}
+    <article class="flex flex-col gap-2 rounded-2xl border border-secondary bg-background px-3 py-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex min-w-0 items-center gap-3">
+            <span class="material-symbols-outlined rounded-xl bg-secondary p-2 text-xl text-primary">
+                edit_note
             </span>
+
+            <div class="min-w-0">
+                <h2 class="text-sm font-black text-text">
+                    {{ reports.length ? 'Borrador compartido' : 'Sin borrador de lista' }}
+                </h2>
+                <p class="mt-0.5 text-xs text-text opacity-60" v-if="reports.length">
+                    Última fecha de revisión: {{ reportReviewDate(reports[0]) }}
+                </p>
+                <p v-else class="mt-0.5 text-xs text-text opacity-60">
+                    Selecciona productos para comenzar a generarlo.
+                </p>
+            </div>
         </div>
 
-        <div
-            v-if="reports.length"
-            class="grid flex-1 gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2"
-        >
-            <article
-                v-for="(report, index) in reports"
-                :key="report.id"
-                class="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-secondary bg-secondary px-3 py-2.5"
-            >
-                <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-bold text-text">
-                        {{ reportTitle(report, index) }}
-                    </p>
-                    <p class="mt-1 truncate text-xs text-text opacity-60">
-                        {{ reportDetails(report) }}
-                    </p>
-                </div>
-
-                <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-2">
+            <template v-if="reports.length">
                     <ActionIconButton
                         v-if="can('sales.purchase-lists.update')"
-                        class="h-9 w-9"
+                        class="h-8 w-8"
                         icon="edit"
                         title="Editar borrador"
                         variant="amber"
-                        @click="emit('edit', report)"
+                        @click="emit('edit', reports[0])"
                     />
 
                     <ActionIconButton
                         v-if="can('sales.purchase-lists.delete')"
-                        class="h-9 w-9"
+                        class="h-8 w-8"
                         icon="delete"
                         title="Eliminar borrador"
                         variant="red"
-                        @click="emit('delete', report)"
+                        @click="emit('delete', reports[0])"
                     />
-                </div>
-            </article>
+            </template>
         </div>
 
         <div
             v-if="Number(pagination.last_page || 1) > 1"
-            class="mt-3 flex shrink-0 items-center justify-between border-t border-secondary pt-3"
+            class="flex shrink-0 items-center gap-1 sm:border-l sm:border-secondary sm:pl-2"
         >
             <ActionIconButton
                 icon="chevron_left"
@@ -105,10 +94,6 @@ function reportDetails(report) {
                 class="disabled:cursor-not-allowed disabled:opacity-40"
                 @click="emit('paginate', pagination.prev_page_url)"
             />
-
-            <span class="text-xs font-semibold text-text opacity-60">
-                Página {{ pagination.current_page }} de {{ pagination.last_page }}
-            </span>
 
             <ActionIconButton
                 icon="chevron_right"
