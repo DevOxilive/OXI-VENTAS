@@ -715,7 +715,7 @@ class SalesController extends Controller
     {
         return BranchProduct::query()
             ->with([
-                'product:id,name',
+                'product:id,name,unit,inventory_unit,pieces_per_box,pieces_per_package,has_box_presentation,has_package_presentation',
                 'batches' => fn ($query) => $this->applyNearExpirationBatchConstraints($query),
             ])
             ->withMin([
@@ -1024,6 +1024,16 @@ class SalesController extends Controller
         return [
             'lot_number' => $batch->lot_number,
             'quantity' => (float) $batch->quantity,
+            // El lote siempre guarda la existencia en la unidad base. Se envían
+            // también sus presentaciones para que el POS la describa igual que
+            // el resto del inventario: cajas/piezas o kg/gramos, según aplique.
+            'inventory_unit' => $branchProduct->product?->inventory_unit
+                ?? $branchProduct->product?->unit
+                ?? 'pza',
+            'has_box_presentation' => (bool) $branchProduct->product?->has_box_presentation,
+            'has_package_presentation' => (bool) $branchProduct->product?->has_package_presentation,
+            'pieces_per_box' => (int) ($branchProduct->product?->pieces_per_box ?? 0),
+            'pieces_per_package' => (int) ($branchProduct->product?->pieces_per_package ?? 0),
             'expiration_date' => optional($batch->expiration_date)?->toDateString(),
             'formatted_expiration_date' => $batch->formatted_expiration_date,
             'days_to_expire' => $batch->days_to_expire,
@@ -1127,7 +1137,7 @@ class SalesController extends Controller
 
         $branchProducts = BranchProduct::query()
             ->with([
-                'product:id,name',
+                'product:id,name,unit,inventory_unit,pieces_per_box,pieces_per_package,has_box_presentation,has_package_presentation',
                 'batches' => fn ($query) => $query
                     ->whereIn('status', [
                         ProductBatch::STATUS_ACTIVE,

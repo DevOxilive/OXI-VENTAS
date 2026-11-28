@@ -40,6 +40,7 @@ import {
 import { usePermissions } from "@/Composables/usePermissions";
 import { resolveProductSearchSelection } from "@/Composables/useProductSearchMatch";
 import { createPendingSalesStorage } from "@/utils/pendingSalesStorage";
+import { formatInventoryPresentationStock } from "@/utils/quantityFormatter";
 import {
   REALTIME_CHANNELS,
   REALTIME_EVENTS,
@@ -1619,6 +1620,16 @@ function expirationBadgeLabel(alert) {
   return "Por vencer";
 }
 
+function expirationQuantityLabel(alert) {
+  return formatInventoryPresentationStock(alert.quantity, {
+    unit: alert.inventory_unit || alert.unit || "pza",
+    hasBoxPresentation: Boolean(alert.has_box_presentation),
+    hasPackagePresentation: Boolean(alert.has_package_presentation),
+    piecesPerBox: alert.pieces_per_box,
+    piecesPerPackage: alert.pieces_per_package,
+  });
+}
+
 function showExpirationAlert(alerts) {
   if (!alerts.length) return;
 
@@ -1635,7 +1646,7 @@ function showExpirationAlert(alerts) {
       const badgeLabel = escapeHtml(expirationBadgeLabel(alert));
       const productName = escapeHtml(alert.product_name || "Producto sin nombre");
       const lot = escapeHtml(alert.lot_number || "Sin lote");
-      const quantity = Number(alert.quantity || 0).toFixed(0);
+      const quantity = escapeHtml(expirationQuantityLabel(alert));
       const expirationDate = escapeHtml(alert.formatted_expiration_date || alert.expiration_date || "Fecha no disponible");
 
       return `<article style="margin:0 0 10px;padding:12px;border:1px solid color-mix(in srgb, var(--primary) 34%, var(--secondary));border-radius:14px;background:var(--secondary);color:var(--text);text-align:left;">
@@ -1643,7 +1654,7 @@ function showExpirationAlert(alerts) {
           <strong style="color:var(--text);font-size:14px;line-height:1.35;">${productName}</strong>
           <span style="flex:0 0 auto;border-radius:999px;background:var(--primary);color:var(--text-on-primary);padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap;">${badgeLabel}</span>
         </div>
-        <p style="margin:7px 0 0;color:var(--text-muted);font-size:12px;line-height:1.4;">Lote ${lot} · ${quantity} unidades</p>
+        <p style="margin:7px 0 0;color:var(--text-muted);font-size:12px;line-height:1.4;">Lote ${lot} · ${quantity}</p>
         <p style="margin:3px 0 0;color:var(--text-subtle);font-size:12px;line-height:1.4;">Caduca: ${expirationDate}</p>
       </article>`;
     })
@@ -1932,7 +1943,7 @@ function closeChangeModal() {
                     {{ alert.product_name }}
                   </p>
                   <p class="mt-1 text-xs font-semibold text-text opacity-70">
-                    Lote {{ alert.lot_number || "sin lote" }} · {{ Number(alert.quantity || 0).toFixed(0) }} pza(s)
+                    Lote {{ alert.lot_number || "sin lote" }} · {{ expirationQuantityLabel(alert) }}
                   </p>
                 </div>
 

@@ -26,6 +26,14 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    searchClass: {
+        type: String,
+        default: '',
+    },
+    recordsPerPageClass: {
+        type: String,
+        default: '',
+    },
     filters: Array,
     actions: Array,
     tabs: {
@@ -67,6 +75,10 @@ const {
 function filterWrapperClasses(filter) {
     if (filter.type === 'button-group') {
         return 'min-w-full flex-[1_1_100%]'
+    }
+
+    if (props.compactFilters && filter.compactClass) {
+        return filter.compactClass
     }
 
     return props.compactFilters
@@ -221,7 +233,9 @@ function updateMultiFilter(filter, value) {
             <input v-if="hasSearch" data-toolbar-search :value="search" type="text" :placeholder="searchPlaceholder"
                 maxlength="120"
                 class="w-full rounded-xl border border-secondary bg-background text-sm text-text outline-none focus:border-primary focus:ring-2 focus:ring-primary"
-                :class="compactFilters ? 'h-9 min-w-[220px] flex-[2_1_300px] px-3' : 'h-11 min-w-[280px] flex-[2_1_360px] px-4'"
+                :class="compactFilters
+                    ? ['h-9 px-3', searchClass || 'min-w-[220px] flex-[2_1_300px]']
+                    : 'h-11 min-w-[280px] flex-[2_1_360px] px-4'"
                 @keydown="handleSearchKeydown"
                 @input="$emit('update:search', handleSearchInput($event))" />
 
@@ -297,7 +311,7 @@ function updateMultiFilter(filter, value) {
                         :option-label="filter.optionLabel || 'label'"
                         :option-value="filter.optionValue || 'value'"
                         :prioritize-selected="filter.prioritizeSelected ?? false"
-                        :clear-label="filter.clearLabel || 'Eliminar selección'"
+                        :clear-label="filter.clearLabel || 'Limpiar filtro'"
                         @update:model-value="updateMultiFilter(filter, $event)"
                     />
 
@@ -327,7 +341,9 @@ function updateMultiFilter(filter, value) {
 
             <div v-if="hasRecordsPerPage"
                 class="flex shrink-0 items-center gap-2 rounded-xl border border-secondary bg-secondary px-3"
-                :class="compactFilters ? 'h-9' : 'h-11'"
+                :class="compactFilters
+                    ? ['h-9', recordsPerPageClass]
+                    : 'h-11'"
             >
                 <span class="whitespace-nowrap text-sm text-text opacity-70">
                     Mostrar

@@ -15,6 +15,7 @@ const props = defineProps({
   selectable: Boolean,
   selectedItems: Object,
   mobileCardHeaderField: { type: String, required: true },
+  rowClickable: { type: Boolean, default: true },
 })
 
 const emit = defineEmits([
@@ -167,7 +168,9 @@ function getActionButtonClasses(action) {
 <template>
   <div class="space-y-2 bg-secondary p-3 lg:hidden">
     <article v-for="tableRow in tableRows" :key="tableRow.key"
-      class="rounded-2xl border border-secondary bg-background p-3 shadow-sm" @click="handleRowClick(tableRow.row)">
+      class="rounded-2xl border border-secondary bg-background p-3 shadow-sm"
+      :class="rowClickable ? 'cursor-pointer' : ''"
+      @click="rowClickable && handleRowClick(tableRow.row)">
       <div class="flex justify-between items-start gap-3">
         <button
           v-if="selectable"
@@ -185,12 +188,12 @@ function getActionButtonClasses(action) {
           </svg>
         </button>
         <div class="min-w-0">
-          <p v-if="mobileCardHeaderField" class="truncate font-semibold text-text">
+          <p v-if="mobileCardHeaderField" class="line-clamp-2 break-words font-semibold leading-5 text-text">
             {{ tableRow.headerValue }}
           </p>
 
           <template v-for="cell in tableRow.secondaryCells" :key="cell.key">
-            <p class="mt-0.5 truncate text-xs text-text opacity-70">
+            <p class="mt-0.5 line-clamp-2 break-words text-xs leading-4 text-text opacity-70">
               {{ cell.content.content ?? cell.value }}
             </p>
             <span
@@ -247,12 +250,12 @@ function getActionButtonClasses(action) {
                 :style="{ backgroundColor: cell.content.color }"
               />
 
-              <p class="truncate font-medium text-text">
+              <p class="line-clamp-2 break-words font-medium leading-5 text-text">
                 {{ cell.content.label }}
               </p>
             </div>
 
-            <p v-else class="mt-0.5 truncate font-medium text-text">
+            <p v-else class="mt-0.5 line-clamp-2 break-words font-medium leading-5 text-text">
               {{ cell.content.content }}
             </p>
             <span
