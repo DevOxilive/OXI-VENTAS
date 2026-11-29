@@ -46,6 +46,7 @@ import {
   REALTIME_EVENTS,
   refreshRealtimeProps,
   subscribeRealtime,
+  subscribeRealtimeReconnect,
 } from "@/realtime";
 
 defineOptions({
@@ -129,6 +130,9 @@ const productSearchRequests = new Map();
 let unsubscribeStockUpdated = null;
 let unsubscribeProductChanged = null;
 let unsubscribeCustomerChanged = null;
+let unsubscribeReconnect = null;
+let stockRefreshTimer = null;
+let stockRefreshVersion = 0;
 let realtimeMounted = false;
 let ticketLogoDataUrlPromise = null;
 const ticketHeaderDataUrlPromises = new Map();
@@ -192,10 +196,48 @@ function clearProductSearchCache() {
 function refreshSalesCatalog() {
   clearProductSearchCache();
 
+  if (search.value.trim()) {
+    clearPendingProductSearch();
+    const requestId = ++searchRequestId;
+    searchLoading.value = true;
+    void fetchProductsForSearch(search.value, requestId);
+  }
+  scheduleCartStockRefresh();
+
   return refreshRealtimeProps(page, [
     "productsDB",
     "nearExpirationAlerts",
   ]);
+}
+
+function scheduleCartStockRefresh() {
+  stockRefreshVersion += 1;
+  window.clearTimeout(stockRefreshTimer);
+  stockRefreshTimer = window.setTimeout(() => void refreshCartStocks(stockRefreshVersion), 150);
+}
+
+async function refreshCartStocks(version) {
+  const branchId = selectedBranchId.value;
+  const ids = [...new Set(cart.value.map((item) => Number(item.branch_product_id)).filter(Boolean))];
+  if (!branchId || !ids.length) return;
+
+  try {
+    const responses = await Promise.all(Array.from({ length: Math.ceil(ids.length / 500) }, (_, index) =>
+      window.axios.get(route('ventas.products.stocks'), {
+        params: { branch_id: branchId, ids: ids.slice(index * 500, (index + 1) * 500) },
+        timeout: PRODUCT_SEARCH_TIMEOUT_MS,
+      })
+    ));
+    if (version !== stockRefreshVersion || String(branchId) !== String(selectedBranchId.value)) return;
+    const stocks = new Map(responses.flatMap(({ data }) => data.stocks || []).map((item) => [Number(item.id), Number(item.stock)]));
+    cart.value.forEach((item) => {
+      if (!stocks.has(Number(item.branch_product_id))) return;
+      item.stock = stocks.get(Number(item.branch_product_id));
+      item.available_quantity = cartItemAvailableQuantity(item);
+    });
+  } catch (error) {
+    console.error('No se pudieron actualizar las existencias del carrito', error);
+  }
 }
 
 function subscribeSalesBranchRealtime(branchId) {
@@ -224,6 +266,11 @@ watch(
   () => props.currentBranch?.id,
   (branchId, previousBranchId) => {
     const branchChanged = String(branchId ?? "") !== String(previousBranchId ?? "");
+
+    if (branchChanged) {
+      stockRefreshVersion += 1;
+      window.clearTimeout(stockRefreshTimer);
+    }
 
     selectedBranchId.value = branchId ?? "";
     saleForm.branch_id = branchId ?? "";
@@ -260,6 +307,7 @@ onMounted(() => {
   if (!props.selectorMode) {
     focusSearch();
     subscribeSalesBranchRealtime(props.currentBranch?.id);
+    unsubscribeReconnect = subscribeRealtimeReconnect(refreshSalesCatalog);
     stopPrinterRecovery = subscribeToQzTrayRecovery(async () => {
       await initializePrinterBridge({ silent: true });
       return !getStoredTicketPrinterName()
@@ -280,6 +328,9 @@ onBeforeUnmount(() => {
   unsubscribeStockUpdated?.();
   unsubscribeProductChanged?.();
   unsubscribeCustomerChanged?.();
+  unsubscribeReconnect?.();
+  window.clearTimeout(stockRefreshTimer);
+  stockRefreshVersion += 1;
   stopPrinterRecovery?.();
 });
 

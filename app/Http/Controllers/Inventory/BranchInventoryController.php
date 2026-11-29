@@ -136,6 +136,8 @@ class BranchInventoryController extends Controller
                         lotStatuses: [ProductBatch::STATUS_ACTIVE],
                         onlyLotsWithStock: false,
                         inventorySqlPrefilter: true,
+                        fallbackOnEmpty: true,
+                        includeDatabaseMatches: true,
                     ),
                     orderByRelevance: true,
                     resetExistingOrder: true,

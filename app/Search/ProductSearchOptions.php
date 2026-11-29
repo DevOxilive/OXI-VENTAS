@@ -20,6 +20,8 @@ final readonly class ProductSearchOptions
         public bool $onlyLotsWithStock = false,
         public bool $inventorySqlPrefilter = false,
         public bool $prefilterTextCandidates = false,
+        public bool $fallbackOnEmpty = false,
+        public bool $includeDatabaseMatches = false,
     ) {}
 
     /**
@@ -47,6 +49,8 @@ final readonly class ProductSearchOptions
             onlyLotsWithStock: $this->onlyLotsWithStock,
             inventorySqlPrefilter: $this->inventorySqlPrefilter,
             prefilterTextCandidates: $this->prefilterTextCandidates,
+            fallbackOnEmpty: $this->fallbackOnEmpty,
+            includeDatabaseMatches: $this->includeDatabaseMatches,
         );
     }
 }

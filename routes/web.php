@@ -449,6 +449,10 @@ Route::middleware([
                 ->middleware($salesAccess)
                 ->name('products.search');
 
+            Route::get('/productos/existencias', [SalesController::class, 'productStocks'])
+                ->middleware($salesAccess)
+                ->name('products.stocks');
+
             Route::get('/historial', [SalesController::class, 'history'])
                 ->middleware($salesAccess)
                 ->name('history');

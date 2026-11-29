@@ -272,6 +272,22 @@ class SalesController extends Controller
         ]);
     }
 
+    public function productStocks(Request $request)
+    {
+        $data = $request->validate([
+            'branch_id' => ['required', 'integer', 'exists:branches,id'],
+            'ids' => ['required', 'array', 'max:500'],
+            'ids.*' => ['required', 'integer', 'min:1'],
+        ]);
+        $branch = $this->resolveBranchById($data['branch_id'], $request->user()->loadMissing(['branches', 'role']));
+
+        return response()->json(['stocks' => BranchProduct::query()
+            ->where('branch_id', $branch->id)
+            ->whereIntegerInRaw('id', $data['ids'])
+            ->get(['id', 'stock'])
+            ->map(fn (BranchProduct $item) => ['id' => $item->id, 'stock' => (float) $item->stock])]);
+    }
+
     public function searchProducts(Request $request, ProductSearchService $productSearch)
     {
         $data = $request->validate([
@@ -304,6 +320,8 @@ class SalesController extends Controller
                 onlyActiveBranchProducts: true,
                 limit: 50,
                 prefilterTextCandidates: true,
+                fallbackOnEmpty: true,
+                includeDatabaseMatches: true,
             ),
         );
         $productIds = $searchResult->ids;

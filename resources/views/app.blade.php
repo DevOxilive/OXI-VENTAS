@@ -67,7 +67,7 @@
                 'port' => $pusherOptions['port'] ?? 443,
                 'scheme' => $pusherOptions['scheme'] ?? 'https',
             ];
-        } elseif ($realtimeTunnelConfig) {
+        } elseif ($realtimeTunnelConfig && !(app()->environment('local') && in_array(request()->getHost(), ['localhost', '127.0.0.1', '::1'], true))) {
             $realtimeConfig = [
                 'broadcaster' => 'reverb',
                 'key' => config('broadcasting.connections.reverb.key'),

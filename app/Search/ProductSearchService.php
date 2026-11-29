@@ -72,6 +72,21 @@ class ProductSearchService
             }
         }
 
+        // Una respuesta no vacía también puede omitir productos aún sin indexar.
+        if ($options->includeDatabaseMatches && ! $isBarcodeQuery && $ids !== null && $ids->isNotEmpty()) {
+            $databaseIds = $this->searchWithIdentifiers(
+                $search,
+                $options,
+                fn (string $value) => $this->databaseSearch->ids($value, $options),
+            );
+            $ids = $databaseIds->merge($ids)->unique()->take($options->limit)->values();
+        }
+
+        // El índice puede tardar en recibir productos recién creados o activados.
+        if ($options->fallbackOnEmpty && $ids !== null && $ids->isEmpty()) {
+            $ids = null;
+        }
+
         if ($ids === null && $options->inventorySqlPrefilter) {
             $intersection = $this->inventoryIntersection($search, $options);
             if ($intersection !== null) {
@@ -220,7 +235,7 @@ class ProductSearchService
             function (Indexes $index, string $query, array $searchOptions) {
                 return $index->rawSearch($query, array_merge($searchOptions, [
                     'matchingStrategy' => 'all',
-                    'attributesToRetrieve' => ['id'],
+                    'attributesToRetrieve' => ['id', 'name'],
                 ]));
             },
         );
@@ -239,10 +254,19 @@ class ProductSearchService
             $builder->where('has_active_branch', true);
         }
 
-        return $builder
+        $result = $builder
             ->take(min($options->limit, (int) config('product_search.max_results', 10000)))
-            ->keys()
-            ->map(fn ($id) => (int) $id)
+            ->raw();
+        $hits = collect($result['hits'] ?? []);
+        $currentNames = Product::query()
+            ->whereIntegerInRaw('id', $hits->pluck('id')->map(fn ($id) => (int) $id)->filter()->all())
+            ->pluck('name', 'id');
+
+        // Una copia vieja del índice puede apuntar al ID de un producto renombrado.
+        return $hits
+            ->filter(fn ($hit) => isset($hit['name']) && $currentNames->has((int) $hit['id'])
+                && $currentNames->get((int) $hit['id']) === $hit['name'])
+            ->map(fn ($hit) => (int) $hit['id'])
             ->values();
     }
 
