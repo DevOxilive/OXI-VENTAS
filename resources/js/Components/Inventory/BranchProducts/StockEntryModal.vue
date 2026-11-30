@@ -426,7 +426,7 @@ function allocationLimitInCurrentUnit(branchId) {
 function requestedQuantityLabel(branch) {
     const quantity = storedQuantityNumber(branch?.requested_quantity)
 
-    if (!quantity) return branch?.is_central_warehouse ? 'Almacén central' : 'Sin solicitud'
+    if (!quantity) return 'Sin solicitud'
 
     return `Solicitó ${quantity} ${isKilogramUnit.value ? 'kg' : 'pzas'}`
 }

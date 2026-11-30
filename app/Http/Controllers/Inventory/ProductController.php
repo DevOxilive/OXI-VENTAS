@@ -193,6 +193,7 @@ class ProductController extends Controller
         $branchIds = BranchProduct::query()
             ->where('product_id', $productId)
             ->where('status', BranchProduct::STATUS_ACTIVE)
+            ->whereIn('branch_id', $request->user()->accessibleBranchIds())
             ->pluck('branch_id')
             ->map(fn ($id) => (int) $id)
             ->values()
@@ -501,6 +502,7 @@ class ProductController extends Controller
             ->unique()
             ->values();
         $this->abortIfAnyBranchIsInaccessible($request, $branchIds);
+        $editableBranchIds = $branchIds;
 
         $previousBranchIds = BranchProduct::where('product_id', $product->id)
             ->pluck('branch_id')
@@ -524,9 +526,15 @@ class ProductController extends Controller
             $data['margin_percentage'] = $product->margin_percentage;
         }
 
+        $hasGalleryPayload = $request->boolean('has_gallery_images') || $request->has('image_order');
+        $currentImageOrder = $product->images()->orderBy('position')->orderBy('id')
+            ->pluck('id')->map(fn ($id) => 'stored:'.$id)->all();
+        $galleryChanged = $request->hasFile('images')
+            || ($hasGalleryPayload && ($currentImageOrder !== $request->input('image_order', [])
+                || ($currentImageOrder === [] && filled($product->image))));
+
         $changesGlobalProduct = $request->hasFile('image')
-            || $request->boolean('has_gallery_images')
-            || $request->has('image_order')
+            || $galleryChanged
             || $request->hasFile('images')
             || ($product->piece_pricing_mode ?? 'manual') !== $data['piece_pricing_mode']
             || ($product->box_pricing_mode ?? 'manual') !== $data['box_pricing_mode']
@@ -577,7 +585,7 @@ class ProductController extends Controller
         $removedImagePaths = [];
 
         try {
-            $this->persistProductChange(function () use ($request, $data, $product, $barcodes, $branchIds, $previousBranchIds, $newImagePath, $uploadedGalleryImages, $storageUnit, $isLegacyPresentationProduct, &$removedImagePaths) {
+            $this->persistProductChange(function () use ($request, $data, $product, $barcodes, $branchIds, $editableBranchIds, $previousBranchIds, $newImagePath, $uploadedGalleryImages, $storageUnit, $isLegacyPresentationProduct, &$removedImagePaths) {
 
                 $product = $this->lockCatalogVersion($request, $product);
                 $this->assertRetirementsHaveNoInventory($product, $branchIds->all(), 'branch_ids');
@@ -624,7 +632,7 @@ class ProductController extends Controller
 
                 $this->syncProductBarcodes($product, $barcodes);
 
-                foreach ($branchIds as $branchId) {
+                foreach ($editableBranchIds as $branchId) {
                     $this->activateProductForBranch($product, $branchId, $data);
                 }
 
