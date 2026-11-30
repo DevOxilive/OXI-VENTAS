@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Branch;
-use App\Models\BranchProduct;
 use App\Models\GeneralPurchaseOrder;
 use App\Models\GeneralPurchaseOrderItem;
 use App\Models\Product;
@@ -45,7 +44,6 @@ class PurchaseCycleService
 
             $branchIds = Branch::query()
                 ->where('active', true)
-                ->where('is_central_warehouse', false)
                 ->orderBy('id')
                 ->pluck('id');
 
@@ -136,7 +134,6 @@ class PurchaseCycleService
         return DB::transaction(function () use ($order, $payload, $user) {
             $order = $this->saveCapture($order, $payload);
             $order->load('items');
-            $this->syncCentralWarehouseOrder($order);
             PurchaseOrder::query()
                 ->where('general_purchase_order_id', $order->id)
                 ->orderBy('id')
@@ -283,75 +280,6 @@ class PurchaseCycleService
 
                 $remainingQuantity = round($remainingQuantity - $allocatedQuantity, 2);
             }
-        }
-    }
-
-    private function syncCentralWarehouseOrder(GeneralPurchaseOrder $order): void
-    {
-        $warehouse = Branch::query()
-            ->where('is_central_warehouse', true)
-            ->where('active', true)
-            ->first();
-
-        if (! $warehouse) return;
-
-        $items = $order->items->map(function (GeneralPurchaseOrderItem $item) use ($warehouse) {
-            $allocation = collect($item->branch_allocations ?? [])
-                ->first(fn (array $row) => (int) ($row['branch_id'] ?? 0) === (int) $warehouse->id);
-
-            return [
-                'item' => $item,
-                'quantity' => round((float) ($allocation['quantity'] ?? 0), 3),
-            ];
-        })->filter(fn (array $row) => $row['quantity'] > 0)->values();
-
-        if ($items->isEmpty()) return;
-
-        $centralOrder = PurchaseOrder::query()->firstOrCreate(
-            [
-                'general_purchase_order_id' => $order->id,
-                'branch_id' => $warehouse->id,
-            ],
-            [
-                'purchase_cycle_id' => $order->purchase_cycle_id,
-                'user_id' => $order->created_by,
-                'folio' => "ALM-{$order->folio}",
-                'source' => PurchaseOrder::SOURCE_CENTRAL,
-                'status' => PurchaseOrder::STATUS_REVIEW,
-                'review_status' => PurchaseOrder::REVIEW_PENDING,
-                'generated_at' => now(),
-                'purchased_at' => $order->purchased_at,
-            ],
-        );
-
-        foreach ($items as ['item' => $generalItem, 'quantity' => $quantity]) {
-            $branchProduct = BranchProduct::query()->firstOrCreate(
-                [
-                    'branch_id' => $warehouse->id,
-                    'product_id' => $generalItem->product_id,
-                ],
-                [
-                    'stock' => 0,
-                    'min_stock' => 0,
-                    'status' => BranchProduct::STATUS_ACTIVE,
-                ],
-            );
-
-            $centralOrder->items()->updateOrCreate(
-                ['product_id' => $generalItem->product_id],
-                [
-                    'branch_product_id' => $branchProduct->id,
-                    'current_stock' => $branchProduct->stock,
-                    'min_stock' => $branchProduct->min_stock,
-                    'requested_quantity' => $quantity,
-                    'purchase_presentation' => $generalItem->purchase_presentation,
-                    'package_quantity' => $generalItem->package_quantity,
-                    'units_per_package' => $generalItem->units_per_package,
-                    'estimated_price' => $generalItem->purchase_price,
-                    'estimated_total' => round($quantity * (float) $generalItem->net_unit_cost, 2),
-                    'status' => PurchaseOrderItem::STATUS_REQUESTED,
-                ],
-            );
         }
     }
 

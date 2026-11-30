@@ -22,7 +22,6 @@ defineOptions({ layout: AdminLayout })
 
 const props = defineProps({
     currentBranch: { type: Object, required: true },
-    centralWarehouse: { type: Object, default: null },
     distributionBranches: { type: Array, default: () => [] },
     orderDB: { type: Object, required: true },
 })
@@ -89,7 +88,6 @@ function distributionBranchesFor(item) {
     return props.distributionBranches.map((branch) => ({
         id: branch.id,
         name: branch.name,
-        is_central_warehouse: Boolean(branch.is_central_warehouse),
         requested_quantity: requestedByBranch.get(Number(branch.id)) || 0,
     }))
 }
@@ -224,25 +222,6 @@ const branchSummary = computed(() => {
         .sort((first, second) => first.name.localeCompare(second.name, 'es'))
 })
 
-const centralWarehouseProducts = computed(() => {
-    const warehouseId = Number(props.centralWarehouse?.id)
-    if (!warehouseId) return []
-
-    return form.items.map((item) => {
-        const allocation = item.branch_allocations.find((row) => Number(row.branch_id) === warehouseId)
-        const quantity = number(allocation?.quantity)
-
-        return quantity > 0 ? {
-            id: item.id,
-            name: item.product_name,
-            quantity,
-            unit: item.base_unit || 'pzas',
-            lots: (item.batches || []).filter((batch) => number(
-                (batch.allocations || []).find((row) => Number(row.branch_id) === warehouseId)?.quantity,
-            ) > 0),
-        } : null
-    }).filter(Boolean)
-})
 const toolbarConfig = computed(() => ({
     title: `Compra Central · ${props.orderDB.folio}`,
     subtitle: `${form.items.length} productos de ${branchSummary.value.length} sucursales.`,
@@ -603,26 +582,6 @@ async function completeOrder() {
                         <div v-if="purchaseSummary.kg" class="rounded-xl bg-secondary p-3">
                             <span class="block text-xs opacity-60">Entrada en kilos</span>
                             <strong class="mt-1 block text-lg">{{ quantity(purchaseSummary.kg, 'kg') }}</strong>
-                        </div>
-                    </div>
-                </FormPanel>
-
-                <FormPanel
-                    v-if="centralWarehouseProducts.length"
-                    title="Almacén central"
-                    panel-class="shadow-none"
-                >
-                    <div class="max-h-56 space-y-2 overflow-y-auto pr-1">
-                        <div
-                            v-for="product in centralWarehouseProducts"
-                            :key="product.id"
-                            class="rounded-xl border border-secondary bg-secondary p-3 text-sm text-text"
-                        >
-                            <p class="font-bold">{{ product.name }}</p>
-                            <p class="mt-1 text-xs font-semibold">{{ quantity(product.quantity, product.unit) }} {{ product.unit }}</p>
-                            <p class="mt-1 text-xs opacity-60">
-                                {{ product.lots.map((lot) => lot.lot_number || 'Sin lote').join(', ') || 'Sin lote' }}
-                            </p>
                         </div>
                     </div>
                 </FormPanel>

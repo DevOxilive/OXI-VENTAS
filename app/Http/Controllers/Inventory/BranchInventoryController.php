@@ -80,10 +80,9 @@ class BranchInventoryController extends Controller
             'inventoryStats' => fn () => $canUseInventory ? $summary()['inventoryStats'] : [],
             'inventoryAlerts' => fn () => $canUseInventory ? $summary()['inventoryAlerts'] : [],
 
-            'branchesDB' => fn () => Branch::query()
-                ->select(['id', 'name', 'slug'])
-                ->where('active', true)
-                ->orderBy('name')
+            'branchesDB' => fn () => $request->user()->accessibleBranchesQuery()
+                ->select(['branches.id', 'branches.name', 'branches.slug'])
+                ->orderBy('branches.name')
                 ->get(),
 
             'categoriesDB' => fn () => $this->categoryOptions($branch),

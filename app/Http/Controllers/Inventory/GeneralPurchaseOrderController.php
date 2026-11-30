@@ -85,13 +85,8 @@ class GeneralPurchaseOrderController extends Controller
             // aunque esa sucursal no haya solicitado este producto.
             'distributionBranches' => Branch::query()
                 ->where('active', true)
-                ->orderBy('is_central_warehouse')
                 ->orderBy('name')
-                ->get(['id', 'name', 'is_central_warehouse']),
-            'centralWarehouse' => Branch::query()
-                ->where('is_central_warehouse', true)
-                ->where('active', true)
-                ->first(['id', 'name']),
+                ->get(['id', 'name']),
             'orderDB' => $this->orderPayload($generalPurchaseOrder),
         ]);
     }

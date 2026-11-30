@@ -82,6 +82,7 @@ const fileInput = ref(null);
 const isDragActive = ref(false);
 const filePreviewUrl = ref(null);
 const galleryImages = ref([]);
+const originalGallery = ref('');
 const activeGalleryIndex = ref(0);
 const isEditingGalleryOrder = ref(false);
 const draggedGalleryIndex = ref(null);
@@ -463,6 +464,7 @@ function initializeImageGallery(product = null) {
     })
     .filter(Boolean)
     .slice(0, MAX_PRODUCT_IMAGES);
+  originalGallery.value = JSON.stringify(galleryImages.value.map((image) => image.id));
   activeGalleryIndex.value = 0;
   isEditingGalleryOrder.value = false;
 }
@@ -600,6 +602,10 @@ function saveGalleryOrder() {
 }
 
 function galleryPayload(data) {
+  const galleryChanged = JSON.stringify(galleryImages.value.map((image) => image.id)) !== originalGallery.value;
+  if (props.mode === 'edit' && !galleryChanged) {
+    return { ...data, image: null };
+  }
   const images = {};
   const imageOrder = [];
 
@@ -914,6 +920,7 @@ function submit() {
             ErrorAlert({
               title: "No se pudo actualizar el producto",
               message:
+                errors.product ||
                 errors.catalog_version ||
                 errors.record_version ||
                 errors.name ||
