@@ -8,6 +8,7 @@ use App\Http\Controllers\Concerns\ValidatesRecordVersion;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Support\SystemPermission;
+use App\Support\PermissionAssignment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -38,10 +39,8 @@ class SystemRoleController extends SystemAdministrationController
             'permission_ids.*' => ['integer', 'exists:permissions,id'],
         ]);
 
-        if ($role->name === 'Super Administrador'
-            && !$request->user()->hasPermission(SystemPermission::SUPER_ADMINISTRATORS_MANAGE)) {
-            abort(403);
-        }
+        PermissionAssignment::authorizeRole($request->user(), $role->name);
+        PermissionAssignment::authorize($request->user(), $data['permission_ids']);
 
         $role = DB::transaction(function () use ($request, $role, $data) {
             $role = $this->lockCurrentVersion($request, $role);

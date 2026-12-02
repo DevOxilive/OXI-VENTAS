@@ -14,6 +14,7 @@ use App\Support\TablePagination;
 use Illuminate\Http\Request;
 use App\Support\FlexibleSearch;
 use App\Support\SystemPermission;
+use App\Support\PermissionAssignment;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -113,29 +114,22 @@ class UserController extends Controller
         return !in_array($role->name, ['Administrador', 'Super Administrador'], true);
     }
 
-    private function isSuperAdministratorRole(Role $role): bool
-    {
-        return $role->name === 'Super Administrador';
-    }
-
     private function canManageSuperAdministrators(): bool
     {
-        return Auth::user()?->hasPermission(SystemPermission::SUPER_ADMINISTRATORS_MANAGE) ?? false;
+        return Auth::user()?->canManageSuperAdministrators() ?? false;
     }
 
     private function ensureCanManageRole(Role $role): void
     {
-        if ($this->isSuperAdministratorRole($role) && !$this->canManageSuperAdministrators()) {
-            abort(403, 'Solo un Super Administrador puede administrar este rol.');
-        }
+        PermissionAssignment::authorizeRole(Auth::user(), $role->name);
     }
 
     private function ensureCanManageUser(User $user): void
     {
         $user->loadMissing('role');
 
-        if ($user->role && $this->isSuperAdministratorRole($user->role) && !$this->canManageSuperAdministrators()) {
-            abort(403, 'Solo un Super Administrador puede administrar a otro Super Administrador.');
+        if ($user->role) {
+            $this->ensureCanManageRole($user->role);
         }
     }
 
@@ -143,7 +137,8 @@ class UserController extends Controller
     {
         return Permission::query()
             ->where('name', 'not like', 'roles.%')
-            ->where('name', '!=', SystemPermission::BRANCHES_ACCESS_ALL);
+            ->where('name', '!=', SystemPermission::BRANCHES_ACCESS_ALL)
+            ->when(!$this->canManageSuperAdministrators(), fn ($query) => $query->whereNotIn('name', SystemPermission::exclusive()));
     }
 
     private function syncUserPermissionOverrides(User $user, Role $role, array $finalPermissionIds = []): void
@@ -237,11 +232,14 @@ class UserController extends Controller
         $userStatus = trim((string) $request->input('user_status', ''));
         $statusFilter = trim((string) $request->input('status', ''));
         $roleFilter = trim((string) $request->input('role', ''));
+        $canManageSuperAdministrators = $this->canManageSuperAdministrators();
 
         $usersQuery = User::with([
             'employee:id,first_name,last_name,email,employment_status',
-            'role.permissions' => fn ($query) => $query->where('name', 'not like', 'roles.%'),
-            'permissions' => fn ($query) => $query->where('name', 'not like', 'roles.%'),
+            'role.permissions' => fn ($query) => $query->where('name', 'not like', 'roles.%')
+                ->when(!$canManageSuperAdministrators, fn ($query) => $query->whereNotIn('name', SystemPermission::exclusive())),
+            'permissions' => fn ($query) => $query->where('name', 'not like', 'roles.%')
+                ->when(!$canManageSuperAdministrators, fn ($query) => $query->whereNotIn('name', SystemPermission::exclusive())),
             'branches:id,name,slug',
         ])
             ->leftJoin('employees as sort_employees', 'sort_employees.id', '=', 'users.employee_id')
@@ -254,6 +252,7 @@ class UserController extends Controller
                 'users.is_active',
                 'users.updated_at',
             ])
+            ->when(!$canManageSuperAdministrators, fn ($query) => $query->whereDoesntHave('role', fn ($roleQuery) => $roleQuery->where('name', 'Super Administrador')))
             ->when(!$canManageExistingUsers, function ($query) {
                 $query->whereRaw('1 = 0');
             })
@@ -415,7 +414,8 @@ class UserController extends Controller
             'recordsDB' => $recordsDB,
 
             'roles' => Role::with('permissions')
-                ->with(['permissions' => fn ($query) => $query->where('name', 'not like', 'roles.%')])
+                ->with(['permissions' => fn ($query) => $query->where('name', 'not like', 'roles.%')
+                    ->when(!$canManageSuperAdministrators, fn ($query) => $query->whereNotIn('name', SystemPermission::exclusive()))])
                 ->when(!$this->canManageSuperAdministrators(), fn ($query) => $query->where('name', '!=', 'Super Administrador'))
                 ->orderBy('name')
                 ->get(),
@@ -478,6 +478,7 @@ class UserController extends Controller
         $role = Role::findOrFail($validated['role_id']);
         $this->ensureCanManageRole($role);
         $finalPermissionIds = $validated['permissions'] ?? [];
+        PermissionAssignment::authorize($request->user(), $finalPermissionIds);
         $requiresBranchAssignments = $this->requiresBranchAssignments($role, $finalPermissionIds);
 
         if ($requiresBranchAssignments && empty($validated['branch_ids'])) {
@@ -536,6 +537,7 @@ class UserController extends Controller
         $role = Role::findOrFail($validated['role_id']);
         $this->ensureCanManageRole($role);
         $finalPermissionIds = $validated['permissions'] ?? [];
+        PermissionAssignment::authorize($request->user(), $finalPermissionIds);
         $requiresBranchAssignments = $this->requiresBranchAssignments($role, $finalPermissionIds);
 
         if ($requiresBranchAssignments && empty($validated['branch_ids'])) {

@@ -11,7 +11,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Position;
 use App\Support\FlexibleSearch;
-use App\Support\SystemPermission;
+use App\Support\PermissionAssignment;
 use App\Support\TablePagination;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -57,9 +57,8 @@ class EmployeeController extends Controller
 
         $user->load(['role', 'permissions', 'branches']);
 
-        if ($user->role?->name === 'Super Administrador'
-            && ! request()->user()?->hasPermission(SystemPermission::SUPER_ADMINISTRATORS_MANAGE)) {
-            abort(403, 'Solo un Super Administrador puede administrar a otro Super Administrador.');
+        if ($user->role) {
+            PermissionAssignment::authorizeRole(request()->user(), $user->role->name);
         }
 
         try {
