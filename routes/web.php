@@ -104,14 +104,6 @@ Route::get('/', function () {
     return Inertia::render('Auth/Login');
 });
 
-Route::get('/register', function () {
-    return Inertia::render('Auth/Register', [
-        'branches' => Branch::where('active', true)
-            ->orderBy('name')
-            ->get(),
-    ]);
-})->name('register');
-
 /*
 |--------------------------------------------------------------------------
 | RUTAS PROTEGIDAS
@@ -172,7 +164,8 @@ Route::middleware([
         return response()->json(['expires_at' => $expiresAt]);
     })->name('session.continue');
 
-    Route::prefix('system-administration')->name('system-administration.')->group(function () {
+    Route::prefix('system-administration')->name('system-administration.')
+        ->middleware('role:Super Administrador')->group(function () {
         Route::get('/', [SystemAdministrationController::class, 'index'])
             ->middleware('permission:system.center.access')
             ->name('index');

@@ -80,10 +80,20 @@ class User extends Authenticatable implements PasskeyUser
             ->filter(fn ($permission) => $permission->pivot?->mode === 'deny')
             ->keys();
 
-        return $rolePermissions
+        $permissions = $rolePermissions
             ->merge($allowedPermissions)
             ->except($deniedPermissionIds->all())
             ->values();
+
+        if ($this->role?->name !== 'Super Administrador') {
+            $permissions = $permissions->reject(fn ($permission) => in_array(
+                $permission->name,
+                \App\Support\SystemPermission::exclusive(),
+                true,
+            ))->values();
+        }
+
+        return $permissions;
     }
 
     public function branches()
@@ -133,5 +143,13 @@ class User extends Authenticatable implements PasskeyUser
     public function hasPermission($permission)
     {
         return $this->all_permissions->contains('name', $permission);
+    }
+
+    public function canManageSuperAdministrators(): bool
+    {
+        $this->loadMissing('role');
+
+        return $this->role?->name === 'Super Administrador'
+            && $this->hasPermission(\App\Support\SystemPermission::SUPER_ADMINISTRATORS_MANAGE);
     }
 }

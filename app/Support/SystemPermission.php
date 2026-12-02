@@ -31,6 +31,7 @@ final class SystemPermission
             self::ACCESS_CENTER,
             self::AUDIT_VIEW,
             self::AUDIT_EXPORT,
+            self::AUDIT_FILTER_ADVANCED,
             self::TRASH_VIEW,
             self::TRASH_RESTORE,
             self::TRASH_FORCE_DELETE,

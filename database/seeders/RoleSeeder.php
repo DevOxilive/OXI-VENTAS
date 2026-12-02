@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use App\Support\SystemPermission;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +19,8 @@ class RoleSeeder extends Seeder
             'Ventas',
             'Inventario',
         ];
+
+        $existingRoleNames = DB::table('roles')->whereIn('name', $roleNames)->pluck('name')->all();
 
         $roleRows = collect($roleNames)
             ->map(fn (string $roleName) => [
@@ -53,7 +54,7 @@ class RoleSeeder extends Seeder
         $rolePermissions = [];
 
         $administratorPermissionNames = collect($allPermissionNames)
-            ->reject(fn (string $permissionName) => $permissionName === SystemPermission::SUPER_ADMINISTRATORS_MANAGE)
+            ->reject(fn (string $permissionName) => in_array($permissionName, SystemPermission::exclusive(), true))
             ->values()
             ->all();
 
@@ -63,7 +64,7 @@ class RoleSeeder extends Seeder
         $this->collectRolePermissions(
             $rolePermissions,
             $roles['Sistemas']->id,
-            [...$this->permissionsStartingWith($permissionIdsByName, ['users.', 'systems.']), 'inventory.products.manage-pricing'],
+            $administratorPermissionNames,
             $permissionIdsByName
         );
 
@@ -169,20 +170,14 @@ class RoleSeeder extends Seeder
             $permissionIdsByName
         );
 
-        DB::table('role_permission')
-            ->whereIn('role_id', $roles->pluck('id')->all())
-            ->where('role_id', '!=', $roles['Ventas']->id)
-            ->delete();
+        $newRoleIds = $roles->except($existingRoleNames)->pluck('id')->all();
+        $newRolePermissions = array_values(array_filter(
+            $rolePermissions,
+            fn (array $assignment) => in_array($assignment['role_id'], $newRoleIds, true),
+        ));
 
-        if ($rolePermissions) {
-            // Conserva los permisos de Ventas trasladados desde el rol anterior.
-            DB::table('role_permission')->insertOrIgnore($rolePermissions);
-        }
-
-        $adminUser = User::where('email', 'carlos@oxilive.com.mx')->first();
-
-        if ($adminUser) {
-            $adminUser->forceFill(['role_id' => $roles['Administrador']->id])->save();
+        if ($newRolePermissions) {
+            DB::table('role_permission')->insertOrIgnore($newRolePermissions);
         }
     }
 

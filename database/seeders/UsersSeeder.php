@@ -57,6 +57,11 @@ class UsersSeeder extends Seeder
             ->pluck('id', 'name');
 
         foreach ($users as $userData) {
+            // Sembrar datos iniciales no debe modificar cuentas ya existentes.
+            if (User::withTrashed()->where('email', $userData['email'])->exists()) {
+                continue;
+            }
+
             $roleId = $roleIdsByName[$userData['role']] ?? null;
 
             if (! $roleId) {
