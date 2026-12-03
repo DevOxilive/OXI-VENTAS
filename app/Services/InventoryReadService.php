@@ -42,9 +42,9 @@ class InventoryReadService
             $filtered->where('stock_movements.created_at', '<=', LocalDateTime::endOfDay($filters['movement_date_to']));
         }
 
-        $summary = (clone $filtered)->selectRaw("{$group} as movement_group, COUNT(*) as movement_count")
+        $summary = (clone $filtered)->selectRaw("{$group} as movement_group, COUNT(*) as movement_count, SUM(CASE WHEN type = 'OUT' THEN ABS(quantity) ELSE 0 END) as outgoing_quantity")
             ->groupBy('movement_group')->get()
-            ->map(fn ($row) => ['key' => $row->movement_group, 'count' => (int) $row->movement_count])->values();
+            ->map(fn ($row) => ['key' => $row->movement_group, 'count' => (int) $row->movement_count, 'quantity' => (float) $row->outgoing_quantity])->values();
         $filteredTotal = $summary->sum('count');
         $perPage = (int) ($filters['movements_per_page'] ?? 25);
         $page = (int) ($filters['movements_page'] ?? 1);

@@ -1,6 +1,7 @@
 <script setup>
 import GlobalModal from '@/Components/Modales/GlobalModal.vue'
 import GlobalTable from '@/Components/Tables/GlobalTable.vue'
+import { getStatusClasses } from '@/Components/Tables/tableStatusClasses'
 import { useProductMovementsModal } from '@/Composables/Inventory/useProductMovementsModal'
 import { getProductMovementsModalConfig } from '@/config/ModalConfigs/productMovementsModalConfig'
 
@@ -28,6 +29,9 @@ const {
     tableRows,
     movementTableColumns,
     movementSummary,
+    soldQuantity,
+    expiredQuantity,
+    damagedQuantity,
     quantityClass,
     formatNumber,
     pagination,
@@ -54,7 +58,7 @@ function summaryTextClass(item) {
 <template>
     <GlobalModal v-bind="modalConfig" @close="closeModal">
         <template #content>
-        <div class="history-scroll min-h-0 flex-1 overflow-auto overscroll-contain p-4 sm:p-6" tabindex="0" aria-label="Historial de movimientos desplazable">
+        <div class="history-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-4 sm:p-6" tabindex="0" aria-label="Historial de movimientos desplazable">
             <section class="border-b border-secondary pb-3">
                 <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <div class="min-w-0">
@@ -69,11 +73,6 @@ function summaryTextClass(item) {
                             </p>
 
                             <p>
-                                <span class="font-semibold text-violet-700">Stock:</span>
-                                {{ formatNumber(currentStock) }}
-                            </p>
-
-                            <p>
                                 <span class="font-semibold text-violet-700">Movimientos:</span>
                                 {{ totalFilteredMovements }} de {{ totalMovements }}
                             </p>
@@ -81,14 +80,14 @@ function summaryTextClass(item) {
                     </div>
 
                 </div>
-            </section>
-
-            <div v-if="movementSummary.length" class="my-4 flex flex-wrap gap-2" aria-label="Resumen por operación">
-                <div v-for="item in movementSummary" :key="item.key" class="flex items-center gap-3 rounded-xl border border-secondary px-3 py-2">
+            <div v-if="movementSummary.length" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Resumen por operación">
+                <div v-for="item in movementSummary" :key="item.key" class="flex items-center gap-1">
                     <span class="text-xs font-medium" :class="summaryTextClass(item)">{{ item.label }}</span>
-                    <span class="text-lg font-bold tabular-nums text-text">{{ item.count }}</span>
+                    <span class="font-bold tabular-nums text-text">{{ item.count }}</span>
                 </div>
             </div>
+
+            </section>
 
             <section class="border-b border-secondary py-3">
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -138,33 +137,47 @@ function summaryTextClass(item) {
                 </div>
             </section>
 
-            <section class="history-table mt-4 overflow-auto rounded-xl border border-secondary" tabindex="0" aria-label="Tabla de movimientos desplazable">
+            <section class="history-table mt-4 min-h-0 min-w-0 flex-1 overflow-auto" tabindex="0" aria-label="Tabla de movimientos desplazable">
                 <div v-if="error" role="alert" class="p-4">
                     {{ error }} <button type="button" class="underline" @click="emit('retry')">Reintentar</button>
                 </div>
                 <GlobalTable v-else
+                    class="history-global-table"
                     :items="tableRows"
                     :columns="movementTableColumns"
                     row-key="id"
-                    mobile-card-header-field="displayReason"
+                    mobile-card-header-field="displayDate"
                     no-data-message="No hay movimientos que coincidan con los filtros."
+                    :striped="false"
                     :show-pagination="false"
+                    :table-scrollable="false"
                     :loading="loading"
                 >
+                    <template #cell-displayOperation="{ row }">
+                        <span class="inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold leading-4"
+                            :class="getStatusClasses(row.displayType, { Entrada: 'green', Salida: 'red', 'Ajuste manual': 'blue', 'Ajuste por auditoría': 'blue', Administrativo: 'purple' })">
+                            {{ row.displayOperation }}
+                        </span>
+                    </template>
+
                     <template #cell-displayQuantity="{ row }">
-                        <span class="font-semibold" :class="quantityClass(row)">
+                        <span class="whitespace-nowrap font-bold tabular-nums" :class="quantityClass(row)">
                             {{ row.displayQuantity }}
                         </span>
                     </template>
 
                     <template #cell-displayBatches="{ row }">
                         <div class="min-w-0 leading-5">
-                            <p class="whitespace-normal break-words text-text">{{ row.displayBatches }}</p>
+                            <p class="whitespace-normal break-words font-medium text-text">{{ row.displayBatches }}</p>
                             <details v-if="row.notesText" class="mt-1 text-xs text-text">
-                                <summary class="cursor-pointer opacity-70">Ver nota</summary>
+                                <summary class="cursor-pointer font-medium text-primary hover:underline">Ver nota</summary>
                                 <p class="mt-2 whitespace-pre-wrap leading-relaxed">{{ row.notesText }}</p>
                             </details>
                         </div>
+                    </template>
+
+                    <template #cell-displayStock="{ row }">
+                        <span class="whitespace-nowrap tabular-nums text-text opacity-75">{{ row.displayStock.replace(' -> ', ' → ') }}</span>
                     </template>
                 </GlobalTable>
             </section>
@@ -182,7 +195,12 @@ function summaryTextClass(item) {
 
         <template #footer="{ close }">
             <footer class="sticky bottom-0 flex flex-col gap-3 border-t border-secondary bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
-                <span class="text-xs text-text opacity-60">{{ totalFilteredMovements }} movimientos encontrados</span>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text">
+                    <span><strong class="text-rose-700">Total caducado:</strong> {{ formatNumber(expiredQuantity) }}</span>
+                    <span><strong class="text-rose-700">Total dañado:</strong> {{ formatNumber(damagedQuantity) }}</span>
+                    <span><strong class="text-violet-700">Total vendido:</strong> {{ formatNumber(soldQuantity) }}</span>
+                    <span><strong class="text-violet-700">Stock total:</strong> {{ formatNumber(currentStock) }}</span>
+                </div>
 
                 <button
                     type="button"
@@ -198,9 +216,17 @@ function summaryTextClass(item) {
 
 <style scoped>
 .history-scroll { scrollbar-gutter: stable; }
-.history-table { max-height: 52dvh; scrollbar-gutter: stable; }
-.history-table :deep(thead) { position: sticky; top: 0; z-index: 10; }
-@media (max-height: 550px) {
-    .history-table { max-height: none; }
+.history-table { scrollbar-gutter: stable; }
+.history-table :deep(.history-global-table),
+.history-table :deep(.history-global-table > div) { overflow: visible; max-height: none; }
+.history-table :deep(.history-global-table) { border-radius: 0.75rem; box-shadow: none; }
+.history-table :deep(thead) { position: sticky; top: 0; z-index: 10; background: transparent; }
+.history-table :deep(thead th:first-child) { border-top-left-radius: 0.7rem; }
+.history-table :deep(thead th:last-child) { border-top-right-radius: 0.7rem; }
+.history-table :deep(thead th) { padding-top: 0.85rem; padding-bottom: 0.85rem; font-size: 0.7rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.history-table :deep(tbody td) { padding-top: 1rem; padding-bottom: 1rem; }
+@media (max-height: 550px), (max-width: 639px) {
+    .history-scroll { overflow-y: auto; }
+    .history-table { min-height: 10rem; flex: none; }
 }
 </style>

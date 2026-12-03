@@ -2388,6 +2388,7 @@ function closeChangeModal() {
 
     <GlobalModal
       v-if="showPaymentModal"
+      panel-class="payment-modal"
       title="Cobrar venta"
       subtitle="Confirma el pago para registrar la venta."
       size="lg"
@@ -2402,12 +2403,12 @@ function closeChangeModal() {
       <div class="space-y-4">
         <div class="grid grid-cols-2 divide-x divide-secondary rounded-xl bg-secondary px-4 py-3">
           <div class="pr-4">
-            <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-text opacity-60">Artículos</p>
-            <p class="mt-1 text-xl font-black text-text">{{ totalLines }}</p>
+            <p class="text-base font-semibold uppercase tracking-wide text-text opacity-75">Artículos</p>
+            <p class="mt-1 text-3xl font-black tabular-nums leading-tight text-text">{{ totalLines }}</p>
           </div>
           <div class="pl-4">
-            <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-text opacity-60">Total a cobrar</p>
-            <p class="mt-1 text-xl font-black text-primary">{{ formatMoney(cartTotal) }}</p>
+            <p class="text-base font-semibold uppercase tracking-wide text-text opacity-75">Total a cobrar</p>
+            <p class="mt-1 text-3xl font-black tabular-nums leading-tight text-primary">{{ formatMoney(cartTotal) }}</p>
           </div>
         </div>
 
@@ -2427,17 +2428,8 @@ function closeChangeModal() {
             :options="cashBoxOptions"
             @change="handleCashBoxChange"
           />
-          <div class="sm:col-span-2">
-            <p class="mb-1 text-sm font-semibold text-text">Impresora de tickets</p>
-            <div class="rounded-xl border border-secondary bg-secondary px-4 py-3 text-sm font-semibold text-text">
-              {{ selectedPrinterName || "Configúrala en Impresoras > Configurar impresoras" }}
-            </div>
-          </div>
         </div>
 
-        <p class="-mt-2 text-xs text-text opacity-65">
-          {{ printerBridgeMessage }}
-        </p>
 
         <template v-if="isCashPayment">
           <InputField
@@ -2455,12 +2447,12 @@ function closeChangeModal() {
 
           <div class="grid grid-cols-2 gap-3 rounded-xl bg-secondary px-4 py-3 text-sm">
             <div>
-              <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">Cambio</p>
-              <p class="mt-1 text-lg font-black text-accent">{{ formatMoney(changeDue) }}</p>
+              <p class="text-base font-semibold uppercase tracking-wide text-accent">Cambio</p>
+              <p class="mt-1 text-3xl font-black tabular-nums leading-tight text-accent">{{ formatMoney(changeDue) }}</p>
             </div>
             <div>
-              <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-primary">Falta</p>
-              <p class="mt-1 text-lg font-black text-primary">{{ formatMoney(missingAmount) }}</p>
+              <p class="text-base font-semibold uppercase tracking-wide text-primary">Falta</p>
+              <p class="mt-1 text-3xl font-black tabular-nums leading-tight text-primary">{{ formatMoney(missingAmount) }}</p>
             </div>
           </div>
         </template>
@@ -2473,8 +2465,8 @@ function closeChangeModal() {
           @click="cardPaymentConfirmed = !cardPaymentConfirmed"
         >
           <span>
-            <span class="block text-sm font-bold">Terminal aprobada</span>
-            <span class="mt-1 block text-xs font-semibold opacity-75">Confirma que el pago con tarjeta ya fue aceptado.</span>
+            <span class="block text-lg font-bold">Terminal aprobada</span>
+            <span class="mt-1 block text-base font-semibold opacity-75">Confirma que el pago con tarjeta ya fue aceptado.</span>
           </span>
           <span class="material-symbols-outlined text-2xl">{{ cardPaymentConfirmed ? 'task_alt' : 'credit_score' }}</span>
         </button>
@@ -2482,7 +2474,7 @@ function closeChangeModal() {
         <button
           v-if="can('sales.employee-credit.create')"
           type="button"
-          class="inline-flex w-full items-center justify-center rounded-xl border border-primary bg-background px-4 py-3 text-sm font-bold text-primary transition hover:bg-secondary"
+          class="inline-flex w-full items-center justify-center rounded-xl border border-primary bg-background px-4 py-3 text-lg font-bold text-primary transition hover:bg-secondary"
           :disabled="saleSubmitting"
           @click="openCreditModal"
         >
@@ -2493,6 +2485,7 @@ function closeChangeModal() {
 
     <GlobalModal
       v-if="showCreditModal"
+      panel-class="payment-modal credit-modal"
       title="Venta a crédito"
       subtitle="Selecciona un empleado o un cliente independiente para registrar la venta."
       size="lg"
@@ -2506,7 +2499,7 @@ function closeChangeModal() {
       <div class="space-y-4">
         <SearchableSelectField ref="creditHolderInput" v-model="creditHolder" label="Cliente o empleado" field="credit_holder_id" :options="creditAccounts" option-label="name" option-value="value" placeholder="Escribe el nombre del cliente o empleado" empty-message="No se encontró ningún cliente o empleado." :error="saleForm.errors.credit_holder_id" @keydown="handleCreditHolderKeydown" />
         <InputField v-model="creditDueDate" label="Fecha estimada de pago (opcional)" field="estimated_payment_date" type="date" />
-        <MetricCard label="Cargo a cuenta" :value="formatMoney(cartTotal)" tone="dark" size="lg" />
+        <MetricCard class="credit-amount text-center" label="Cargo a cuenta" :value="formatMoney(cartTotal)" tone="dark" size="lg" />
       </div>
     </GlobalModal>
 
@@ -2590,4 +2583,22 @@ function closeChangeModal() {
 .pos-search :deep(.text-\[11px\]) {
   font-size: 0.75rem;
 }
+</style>
+
+<style>
+.payment-modal header h2 { font-size: 1.75rem; line-height: 2.25rem; }
+.payment-modal header p { font-size: 1.125rem; line-height: 1.5rem; }
+.payment-modal main label { font-size: 1.125rem; line-height: 1.5rem; }
+.payment-modal main input,
+.payment-modal main select,
+.payment-modal main .global-select { min-height: 3.25rem; font-size: 1.25rem; line-height: 1.75rem; }
+.payment-modal main input::placeholder { font-size: inherit; }
+.payment-modal main div.relative > span { font-size: 1.125rem; }
+.payment-modal main p.text-xs,
+.payment-modal main p.text-\[11px\] { font-size: 1rem; line-height: 1.5rem; }
+body:has(.payment-modal .global-select[aria-expanded="true"]) .global-select-menu .global-select-option { font-size: 1.125rem; line-height: 1.5rem; padding: 0.75rem; }
+.credit-modal .credit-amount p:first-child { font-size: 1.125rem; font-weight: 700; line-height: 1.5rem; }
+.credit-modal [role="listbox"] button,
+.credit-modal [role="listbox"] p { font-size: 1.125rem; line-height: 1.5rem; }
+.payment-modal footer button { min-height: 3.25rem; font-size: 1.125rem; font-weight: 600; }
 </style>
