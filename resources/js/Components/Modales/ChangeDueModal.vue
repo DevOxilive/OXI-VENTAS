@@ -41,7 +41,7 @@ const formattedAmount = computed(() => new Intl.NumberFormat('es-MX', {
                 <div class="flex items-center justify-between gap-4">
                     <div class="min-w-0">
                         <h2 class="text-lg font-bold text-text md:text-2xl">Cambio a devolver</h2>
-                        <p class="mt-1 text-xs text-text opacity-70 md:text-sm">{{ subtitle }}</p>
+                        <p class="mt-1 text-base text-text opacity-70 md:text-lg">{{ subtitle }}</p>
                     </div>
 
                     <button
@@ -59,16 +59,16 @@ const formattedAmount = computed(() => new Intl.NumberFormat('es-MX', {
 
         <div class="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-primary bg-secondary px-6 py-10 text-center">
             <span class="material-symbols-outlined mb-3 text-6xl text-primary">payments</span>
-            <p class="text-sm font-black uppercase tracking-[0.2em] text-text opacity-65">Entrega al cliente</p>
+            <p class="text-lg font-black uppercase tracking-[0.2em] text-text opacity-65">Entrega al cliente</p>
             <p class="mt-3 text-6xl font-black leading-none text-primary sm:text-7xl">{{ formattedAmount }}</p>
-            <p class="mt-5 max-w-md text-base font-semibold text-text opacity-75">Confirma este importe antes de atender la siguiente venta.</p>
+            <p class="mt-5 max-w-md text-lg font-semibold text-text opacity-75">Confirma este importe antes de atender la siguiente venta.</p>
         </div>
 
         <template #footer="{ close }">
             <footer class="sticky bottom-0 flex justify-end border-t border-primary/30 bg-background p-4 md:px-8 md:py-4">
                 <button
                     type="button"
-                    class="rounded-full border border-primary/40 bg-secondary px-8 py-3 text-sm font-semibold text-text transition hover:border-primary hover:bg-primary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    class="rounded-full border border-primary/40 bg-secondary px-8 py-3 text-lg font-semibold text-text transition hover:border-primary hover:bg-primary hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     data-modal-autofocus
                     @click="close"
                 >

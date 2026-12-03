@@ -141,25 +141,11 @@ export function useProductMovementsModal(props, emit) {
             mobileSecondary: true,
         },
         {
-            key: "displayReason",
-            label: "Motivo",
+            key: "displayOperation",
+            label: "Movimiento",
             format: "text",
-            width: "190px",
-        },
-        {
-            key: "displayType",
-            label: "Tipo",
-            format: "badge",
-            width: "140px",
-            mobileBadge: true,
-            formatOptions: {
-                statusMap: {
-                    Entrada: "green",
-                    Salida: "red",
-                    Ajuste: "blue",
-                    Administrativo: "purple",
-                },
-            },
+            width: "230px",
+            mobileDisplay: true,
         },
         {
             key: "displayUser",
@@ -252,7 +238,7 @@ export function useProductMovementsModal(props, emit) {
             {
                 IN: "Entrada",
                 OUT: "Salida",
-                ADJUSTMENT: "Ajuste",
+                ADJUSTMENT: isAuditMovement(movement ?? {}) ? "Ajuste por auditoría" : "Ajuste manual",
             }[type] ?? "Movimiento"
         );
     }
@@ -380,6 +366,8 @@ export function useProductMovementsModal(props, emit) {
             displayDate: formatDateTime(movement.created_at),
             displayReason: reasonLabel(movement.reason, movement),
             displayType: typeLabel(movement.type, movement),
+            displayOperation: [typeLabel(movement.type, movement), reasonLabel(movement.reason, movement)]
+                .filter((label, index, labels) => labels.indexOf(label) === index).join(" / "),
             displayUser: userLabel(movement),
             displayQuantity: quantityLabel(movement),
             displayBatches: batchSummary(movement),
@@ -419,15 +407,23 @@ export function useProductMovementsModal(props, emit) {
                     key,
                     label: groupLabel(key, movement),
                     count: 0,
+                    quantity: 0,
                 });
             }
 
             summaries.get(key).count += 1;
+            if (movement.type === "OUT") {
+                summaries.get(key).quantity += Math.abs(Number(movement.quantity ?? 0));
+            }
         });
 
         return Array.from(summaries.values())
             .sort((a, b) => a.label.localeCompare(b.label, "es"));
     });
+
+    const soldQuantity = computed(() => Number(movementSummary.value.find((item) => item.key === "sales")?.quantity ?? 0));
+    const expiredQuantity = computed(() => Number(movementSummary.value.find((item) => item.key === "expired")?.quantity ?? 0));
+    const damagedQuantity = computed(() => Number(movementSummary.value.find((item) => item.key === "damaged")?.quantity ?? 0));
 
     function closeModal() {
         emit("close");
@@ -459,6 +455,9 @@ export function useProductMovementsModal(props, emit) {
         tableRows,
         movementTableColumns,
         movementSummary,
+        soldQuantity,
+        expiredQuantity,
+        damagedQuantity,
         quantityClass,
         formatNumber,
         pagination,
