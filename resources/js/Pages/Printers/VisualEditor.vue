@@ -55,7 +55,7 @@ const canEdit = computed(() => can(`${permissionPrefix(props.kind)}.update`));
 const canPrint = computed(() =>
     props.kind === "label"
         ? can("systems.labels.print")
-        : can("systems.qz.sign"),
+        : true,
 );
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const defaultLayout = () => {
