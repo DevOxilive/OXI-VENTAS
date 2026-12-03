@@ -190,7 +190,6 @@ class PermissionSeeder extends Seeder
             'systems.labels.view',
             'systems.labels.update',
             'systems.labels.print',
-            'systems.qz.sign',
             'systems.qz.setup',
         ]));
     }
