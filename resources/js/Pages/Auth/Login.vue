@@ -83,12 +83,12 @@ const submit = () => {
                                 />
 
                                 <span class="login-domain hidden items-center border-l border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 sm:flex">
-                                    @oxilive.com.mx
+                                    @super-kay.com.mx
                                 </span>
                             </div>
 
                             <p class="mt-2 text-xs text-slate-500 sm:hidden">
-                                Se agregara automaticamente @oxilive.com.mx
+                                @super-kay.com.mx
                             </p>
 
                             <p v-if="form.errors.email" class="mt-2 text-sm text-red-500">
